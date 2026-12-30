@@ -94,6 +94,7 @@
   #appScreen { display: none; }
   .login-box { max-width: 360px; margin: 80px auto; text-align: center; }
   .error { color: #d6336c; font-size: 0.9rem; margin-top: 8px; min-height: 1.2em; }
+  .status { text-align: center; font-size: 0.8rem; color: var(--muted); margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -110,7 +111,7 @@
 <div id="appScreen">
 <div class="container">
   <h1>✨ Дневник звёздочек</h1>
-  <div class="subtitle">Итоги недели и месяца</div>
+  <div class="subtitle">Итоги недели и месяца · синхронизируется на всех устройствах</div>
 
   <div class="card">
     <div class="month-nav">
@@ -172,15 +173,32 @@
     <div id="weeksList"></div>
   </div>
 
-  <div style="text-align:center; font-size:0.8rem; color:var(--muted); margin-top:10px;">
-    Данные хранятся только на этом устройстве
-  </div>
+  <div class="status" id="syncStatus">Подключение к базе...</div>
 </div>
 </div>
 
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCZp1Tpz98f7jiR-n2oSoVPnSDPDmrEss4",
+  authDomain: "zvezdochka-123d6.firebaseapp.com",
+  projectId: "zvezdochka-123d6",
+  storageBucket: "zvezdochka-123d6.firebasestorage.app",
+  messagingSenderId: "911139182915",
+  appId: "1:911139182915:web:9d4271b5f4eba74a2237f6"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const DATA_DOC = doc(db, "journal", "shared");
+
 const CORRECT_PASSWORD = 'васюлька2021';
 const AUTH_KEY = 'stars_auth_ok';
+
+let state = { weeks: [], goals: {} };
+let unsubscribe = null;
 
 function checkAuth() {
   if (sessionStorage.getItem(AUTH_KEY) === '1') {
@@ -213,24 +231,56 @@ function tryLogin() {
   }
 }
 
-const STORAGE_KEY = 'stars_journal_v1';
-
-let state = {
-  weeks: [],
-  goals: {}
-};
-
-function load() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) state = JSON.parse(raw);
-  } catch (e) {}
-  if (!state.weeks) state.weeks = [];
-  if (!state.goals) state.goals = {};
+function setStatus(text) {
+  document.getElementById('syncStatus').textContent = text;
 }
 
-function save() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+async function loadFromFirebase() {
+  setStatus('Загрузка данных...');
+  try {
+    const snap = await getDoc(DATA_DOC);
+    if (snap.exists()) {
+      state = snap.data();
+      if (!state.weeks) state.weeks = [];
+      if (!state.goals) state.goals = {};
+    } else {
+      await setDoc(DATA_DOC, state);
+    }
+    setStatus('Данные синхронизированы');
+  } catch (e) {
+    console.error(e);
+    setStatus('Ошибка подключения к базе');
+  }
+}
+
+async function saveToFirebase() {
+  try {
+    await setDoc(DATA_DOC, state);
+    setStatus('Сохранено · ' + new Date().toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'}));
+  } catch (e) {
+    console.error(e);
+    setStatus('Ошибка сохранения');
+  }
+}
+
+function startRealtime() {
+  if (unsubscribe) unsubscribe();
+  unsubscribe = onSnapshot(DATA_DOC, (snap) => {
+    if (snap.exists()) {
+      const remote = snap.data();
+      // Simple merge: take remote if different
+      if (JSON.stringify(remote) !== JSON.stringify(state)) {
+        state = remote;
+        if (!state.weeks) state.weeks = [];
+        if (!state.goals) state.goals = {};
+        render();
+        setStatus('Обновлено с другого устройства');
+      }
+    }
+  }, (err) => {
+    console.error(err);
+    setStatus('Ошибка realtime');
+  });
 }
 
 function getMonthKey(dateStr) {
@@ -284,7 +334,7 @@ function render() {
 
   document.getElementById('monthTitle').textContent = formatMonth(currentMonth);
 
-  const weeks = state.weeks
+  const weeks = (state.weeks || [])
     .filter(w => getMonthKey(w.date) === monthKey)
     .sort((a,b) => a.date.localeCompare(b.date));
 
@@ -298,7 +348,7 @@ function render() {
   document.getElementById('monthAvg').textContent = avg;
   document.getElementById('monthBest').textContent = best;
 
-  const goal = state.goals[monthKey] || 0;
+  const goal = (state.goals || {})[monthKey] || 0;
   const goalText = document.getElementById('goalText');
   const goalBar = document.getElementById('goalBar');
   if (goal > 0) {
@@ -331,14 +381,14 @@ function render() {
           </div>
           <div>
             <span class="points">${w.points}</span>
-            <button class="secondary" style="width:auto;padding:6px 10px;margin:0 0 0 8px;font-size:0.8rem" onclick="deleteWeek('${w.id}')">×</button>
+            <button class="secondary" style="width:auto;padding:6px 10px;margin:0 0 0 8px;font-size:0.8rem" onclick="window.deleteWeek('${w.id}')">×</button>
           </div>
         </div>`;
     }).join('');
   }
 }
 
-function addWeek() {
+async function addWeek() {
   const date = document.getElementById('weekDate').value;
   const points = parseInt(document.getElementById('weekPoints').value, 10);
   const comment = document.getElementById('weekComment').value.trim();
@@ -348,41 +398,43 @@ function addWeek() {
     return;
   }
 
+  if (!state.weeks) state.weeks = [];
   state.weeks.push({
     id: Date.now().toString(),
     date,
     points,
     comment
   });
-  save();
+  await saveToFirebase();
 
   document.getElementById('weekPoints').value = '';
   document.getElementById('weekComment').value = '';
   render();
 }
 
-function deleteWeek(id) {
+window.deleteWeek = async function(id) {
   if (!confirm('Удалить эту неделю?')) return;
-  state.weeks = state.weeks.filter(w => w.id !== id);
-  save();
+  state.weeks = (state.weeks || []).filter(w => w.id !== id);
+  await saveToFirebase();
   render();
-}
+};
 
-function setGoal() {
+async function setGoal() {
   const val = parseInt(document.getElementById('goalInput').value, 10);
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth();
   const monthKey = `${year}-${String(month+1).padStart(2,'0')}`;
+  if (!state.goals) state.goals = {};
   if (isNaN(val) || val < 0) {
     delete state.goals[monthKey];
   } else {
     state.goals[monthKey] = val;
   }
-  save();
+  await saveToFirebase();
   render();
 }
 
-function initApp() {
+async function initApp() {
   document.getElementById('addWeek').onclick = addWeek;
   document.getElementById('setGoal').onclick = setGoal;
   document.getElementById('prevMonth').onclick = () => {
@@ -402,7 +454,8 @@ function initApp() {
     document.getElementById('weekDate').value = d.toISOString().slice(0, 10);
   })();
 
-  load();
+  await loadFromFirebase();
+  startRealtime();
   render();
 }
 
