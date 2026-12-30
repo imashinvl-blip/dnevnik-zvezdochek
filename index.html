@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Дневник звёздочек</title>
+<style>
+  :root {
+    --bg: #f7f3ff;
+    --card: #ffffff;
+    --accent: #7c5cfc;
+    --accent2: #ff6b9d;
+    --good: #4caf7d;
+    --text: #2d2a3e;
+    --muted: #8a849c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 16px;
+    line-height: 1.4;
+  }
+  .container { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; text-align: center; }
+  .subtitle { text-align: center; color: var(--muted); margin-bottom: 20px; font-size: 0.95rem; }
+  .card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 12px rgba(124, 92, 252, 0.08);
+  }
+  .card h2 { margin: 0 0 12px; font-size: 1.15rem; }
+  label { display: block; font-size: 0.9rem; margin-bottom: 4px; color: var(--muted); }
+  input, select, button, textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1.5px solid #e8e4f4;
+    border-radius: 12px;
+    font-size: 1rem;
+    margin-bottom: 10px;
+    font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  button:hover { background: #6a4ae0; }
+  button.secondary { background: #eeeaf8; color: var(--text); }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .progress-wrap { background: #eeeaf8; border-radius: 999px; height: 14px; overflow: hidden; margin: 8px 0; }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 999px; transition: width 0.4s; }
+  .level { font-size: 1.3rem; font-weight: 700; color: var(--accent); }
+  .badge {
+    display: inline-block;
+    background: #fff0f5;
+    color: #d6336c;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    margin: 3px 4px 3px 0;
+  }
+  .week-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid #f0ecf8;
+    font-size: 0.95rem;
+  }
+  .week-item:last-child { border-bottom: none; }
+  .points { font-weight: 700; color: var(--accent); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: #f8f6ff; padding: 12px; border-radius: 12px; text-align: center; }
+  .stat .num { font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+  .stat .label { font-size: 0.8rem; color: var(--muted); }
+  .month-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .month-nav button { width: auto; padding: 8px 14px; margin: 0; }
+  .empty { color: var(--muted); text-align: center; padding: 20px 0; }
+  .comment { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>✨ Дневник звёздочек</h1>
+  <div class="subtitle">Итоги недели и месяца</div>
+
+  <!-- Текущий месяц и цель -->
+  <div class="card">
+    <div class="month-nav">
+      <button class="secondary" id="prevMonth">←</button>
+      <strong id="monthTitle"></strong>
+      <button class="secondary" id="nextMonth">→</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="num" id="monthTotal">0</div>
+        <div class="label">баллов за месяц</div>
+      </div>
+      <div class="stat">
+        <div class="num" id="monthWeeks">0</div>
+        <div class="label">недель</div>
+      </div>
+      <div class="stat">
+        <div class="num" id="monthAvg">0</div>
+        <div class="label">в среднем за неделю</div>
+      </div>
+      <div class="stat">
+        <div class="num" id="monthBest">0</div>
+        <div class="label">лучшая неделя</div>
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <div style="display:flex; justify-content:space-between; font-size:0.9rem;">
+        <span>Цель месяца</span>
+        <span id="goalText">не задана</span>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" id="goalBar" style="width:0%"></div></div>
+      <div class="row" style="margin-top:8px;">
+        <input type="number" id="goalInput" placeholder="Цель на месяц (баллы)" min="0">
+        <button id="setGoal" style="width:auto; padding:12px 16px;">OK</button>
+      </div>
+    </div>
+
+    <div style="margin-top:16px;">
+      <div class="level" id="levelName">Новичок</div>
+      <div id="badges"></div>
+    </div>
+  </div>
+
+  <!-- Добавить неделю -->
+  <div class="card">
+    <h2>Добавить итог недели</h2>
+    <label>Дата начала недели (понедельник)</label>
+    <input type="date" id="weekDate">
+    <label>Баллов за неделю</label>
+    <input type="number" id="weekPoints" placeholder="Например, 42" min="0">
+    <label>Комментарий (необязательно)</label>
+    <textarea id="weekComment" rows="2" placeholder="Что особенно получилось?"></textarea>
+    <button id="addWeek">Сохранить неделю</button>
+  </div>
+
+  <!-- Список недель -->
+  <div class="card">
+    <h2>Недели этого месяца</h2>
+    <div id="weeksList"></div>
+  </div>
+
+  <div style="text-align:center; font-size:0.8rem; color:var(--muted); margin-top:10px;">
+    Данные хранятся только на этом устройстве
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'stars_journal_v1';
+
+let state = {
+  weeks: [],          // { id, date (YYYY-MM-DD), points, comment }
+  goals: {}           // { "2026-12": 180 }
+};
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) state = JSON.parse(raw);
+  } catch (e) {}
+  if (!state.weeks) state.weeks = [];
+  if (!state.goals) state.goals = {};
+}
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function getMonthKey(dateStr) {
+  return dateStr.slice(0, 7); // YYYY-MM
+}
+
+function formatMonth(date) {
+  return date.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+}
+
+let currentMonth = new Date();
+currentMonth.setDate(1);
+
+function getLevel(total) {
+  if (total >= 200) return { name: 'Звёздный мастер 🌟', level: 5 };
+  if (total >= 150) return { name: 'Супер-помощница ⭐', level: 4 };
+  if (total >= 100) return { name: 'Отличная помощница', level: 3 };
+  if (total >= 50)  return { name: 'Помощница', level: 2 };
+  return { name: 'Новичок', level: 1 };
+}
+
+function getBadges(weeks, total, best) {
+  const badges = [];
+  if (weeks.length >= 4) badges.push('📅 Полный месяц');
+  if (best >= 45) badges.push('🏆 Отличная неделя');
+  if (weeks.length >= 3 && weeks.every(w => w.points >= 30)) badges.push('🔥 Стабильность');
+  if (total >= 160) badges.push('💎 Высокий результат');
+  const streak = calcStreak(weeks);
+  if (streak >= 3) badges.push(`⚡ Серия ${streak} недель`);
+  return badges;
+}
+
+function calcStreak(weeks) {
+  if (!weeks.length) return 0;
+  const sorted = [...weeks].sort((a,b) => a.date.localeCompare(b.date));
+  let streak = 1;
+  for (let i = sorted.length - 1; i > 0; i--) {
+    const d1 = new Date(sorted[i].date);
+    const d2 = new Date(sorted[i-1].date);
+    const diff = (d1 - d2) / (1000*60*60*24);
+    if (diff <= 8) streak++;
+    else break;
+  }
+  return streak;
+}
+
+function render() {
+  const year = currentMonth.getFullYear();
+  const month = currentMonth.getMonth();
+  const monthKey = `${year}-${String(month+1).padStart(2,'0')}`;
+
+  document.getElementById('monthTitle').textContent = formatMonth(currentMonth);
+
+  const weeks = state.weeks
+    .filter(w => getMonthKey(w.date) === monthKey)
+    .sort((a,b) => a.date.localeCompare(b.date));
+
+  const total = weeks.reduce((s, w) => s + (w.points || 0), 0);
+  const count = weeks.length;
+  const avg = count ? Math.round(total / count) : 0;
+  const best = count ? Math.max(...weeks.map(w => w.points)) : 0;
+
+  document.getElementById('monthTotal').textContent = total;
+  document.getElementById('monthWeeks').textContent = count;
+  document.getElementById('monthAvg').textContent = avg;
+  document.getElementById('monthBest').textContent = best;
+
+  // Goal
+  const goal = state.goals[monthKey] || 0;
+  const goalText = document.getElementById('goalText');
+  const goalBar = document.getElementById('goalBar');
+  if (goal > 0) {
+    const pct = Math.min(100, Math.round((total / goal) * 100));
+    goalText.textContent = `${total} / ${goal}`;
+    goalBar.style.width = pct + '%';
+  } else {
+    goalText.textContent = 'не задана';
+    goalBar.style.width = '0%';
+  }
+  document.getElementById('goalInput').value = goal || '';
+
+  // Level & badges
+  const level = getLevel(total);
+  document.getElementById('levelName').textContent = level.name;
+  const badges = getBadges(weeks, total, best);
+  document.getElementById('badges').innerHTML = badges.map(b => `<span class="badge">${b}</span>`).join('') || '<span style="color:var(--muted);font-size:0.9rem">Значки появятся по мере результатов</span>';
+
+  // Weeks list
+  const list = document.getElementById('weeksList');
+  if (!weeks.length) {
+    list.innerHTML = '<div class="empty">Пока нет недель в этом месяце</div>';
+  } else {
+    list.innerHTML = weeks.map(w => {
+      const d = new Date(w.date);
+      const label = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+      return `
+        <div class="week-item">
+          <div>
+            <div>${label}</div>
+            ${w.comment ? `<div class="comment">${w.comment}</div>` : ''}
+          </div>
+          <div>
+            <span class="points">${w.points}</span>
+            <button class="secondary" style="width:auto;padding:6px 10px;margin:0 0 0 8px;font-size:0.8rem" onclick="deleteWeek('${w.id}')">×</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+}
+
+function addWeek() {
+  const date = document.getElementById('weekDate').value;
+  const points = parseInt(document.getElementById('weekPoints').value, 10);
+  const comment = document.getElementById('weekComment').value.trim();
+
+  if (!date || isNaN(points) || points < 0) {
+    alert('Укажите дату и количество баллов');
+    return;
+  }
+
+  state.weeks.push({
+    id: Date.now().toString(),
+    date,
+    points,
+    comment
+  });
+  save();
+
+  document.getElementById('weekPoints').value = '';
+  document.getElementById('weekComment').value = '';
+  render();
+}
+
+function deleteWeek(id) {
+  if (!confirm('Удалить эту неделю?')) return;
+  state.weeks = state.weeks.filter(w => w.id !== id);
+  save();
+  render();
+}
+
+function setGoal() {
+  const val = parseInt(document.getElementById('goalInput').value, 10);
+  const year = currentMonth.getFullYear();
+  const month = currentMonth.getMonth();
+  const monthKey = `${year}-${String(month+1).padStart(2,'0')}`;
+  if (isNaN(val) || val < 0) {
+    delete state.goals[monthKey];
+  } else {
+    state.goals[monthKey] = val;
+  }
+  save();
+  render();
+}
+
+document.getElementById('addWeek').onclick = addWeek;
+document.getElementById('setGoal').onclick = setGoal;
+document.getElementById('prevMonth').onclick = () => {
+  currentMonth.setMonth(currentMonth.getMonth() - 1);
+  render();
+};
+document.getElementById('nextMonth').onclick = () => {
+  currentMonth.setMonth(currentMonth.getMonth() + 1);
+  render();
+};
+
+// Set default date to last Monday
+(function setDefaultDate() {
+  const d = new Date();
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+  d.setDate(diff);
+  document.getElementById('weekDate').value = d.toISOString().slice(0, 10);
+})();
+
+load();
+render();
+</script>
+</body>
+</html>
