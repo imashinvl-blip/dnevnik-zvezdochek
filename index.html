@@ -90,14 +90,28 @@
   .month-nav button { width: auto; padding: 8px 14px; margin: 0; }
   .empty { color: var(--muted); text-align: center; padding: 20px 0; }
   .comment { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+  #loginScreen { display: none; }
+  #appScreen { display: none; }
+  .login-box { max-width: 360px; margin: 80px auto; text-align: center; }
+  .error { color: #d6336c; font-size: 0.9rem; margin-top: 8px; min-height: 1.2em; }
 </style>
 </head>
 <body>
+<div id="loginScreen">
+  <div class="login-box card">
+    <h1>✨ Дневник звёздочек</h1>
+    <div class="subtitle">Введите пароль</div>
+    <input type="password" id="passwordInput" placeholder="Пароль" autocomplete="current-password">
+    <button id="loginBtn">Войти</button>
+    <div class="error" id="loginError"></div>
+  </div>
+</div>
+
+<div id="appScreen">
 <div class="container">
   <h1>✨ Дневник звёздочек</h1>
   <div class="subtitle">Итоги недели и месяца</div>
 
-  <!-- Текущий месяц и цель -->
   <div class="card">
     <div class="month-nav">
       <button class="secondary" id="prevMonth">←</button>
@@ -142,7 +156,6 @@
     </div>
   </div>
 
-  <!-- Добавить неделю -->
   <div class="card">
     <h2>Добавить итог недели</h2>
     <label>Дата начала недели (понедельник)</label>
@@ -154,7 +167,6 @@
     <button id="addWeek">Сохранить неделю</button>
   </div>
 
-  <!-- Список недель -->
   <div class="card">
     <h2>Недели этого месяца</h2>
     <div id="weeksList"></div>
@@ -164,13 +176,48 @@
     Данные хранятся только на этом устройстве
   </div>
 </div>
+</div>
 
 <script>
+const CORRECT_PASSWORD = 'васюлька2021';
+const AUTH_KEY = 'stars_auth_ok';
+
+function checkAuth() {
+  if (sessionStorage.getItem(AUTH_KEY) === '1') {
+    showApp();
+  } else {
+    document.getElementById('loginScreen').style.display = 'block';
+  }
+}
+
+function showApp() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('appScreen').style.display = 'block';
+  initApp();
+}
+
+document.getElementById('loginBtn').onclick = tryLogin;
+document.getElementById('passwordInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') tryLogin();
+});
+
+function tryLogin() {
+  const input = document.getElementById('passwordInput').value;
+  const errorEl = document.getElementById('loginError');
+  if (input === CORRECT_PASSWORD) {
+    sessionStorage.setItem(AUTH_KEY, '1');
+    showApp();
+  } else {
+    errorEl.textContent = 'Неверный пароль';
+    document.getElementById('passwordInput').value = '';
+  }
+}
+
 const STORAGE_KEY = 'stars_journal_v1';
 
 let state = {
-  weeks: [],          // { id, date (YYYY-MM-DD), points, comment }
-  goals: {}           // { "2026-12": 180 }
+  weeks: [],
+  goals: {}
 };
 
 function load() {
@@ -187,7 +234,7 @@ function save() {
 }
 
 function getMonthKey(dateStr) {
-  return dateStr.slice(0, 7); // YYYY-MM
+  return dateStr.slice(0, 7);
 }
 
 function formatMonth(date) {
@@ -251,7 +298,6 @@ function render() {
   document.getElementById('monthAvg').textContent = avg;
   document.getElementById('monthBest').textContent = best;
 
-  // Goal
   const goal = state.goals[monthKey] || 0;
   const goalText = document.getElementById('goalText');
   const goalBar = document.getElementById('goalBar');
@@ -265,13 +311,11 @@ function render() {
   }
   document.getElementById('goalInput').value = goal || '';
 
-  // Level & badges
   const level = getLevel(total);
   document.getElementById('levelName').textContent = level.name;
   const badges = getBadges(weeks, total, best);
   document.getElementById('badges').innerHTML = badges.map(b => `<span class="badge">${b}</span>`).join('') || '<span style="color:var(--muted);font-size:0.9rem">Значки появятся по мере результатов</span>';
 
-  // Weeks list
   const list = document.getElementById('weeksList');
   if (!weeks.length) {
     list.innerHTML = '<div class="empty">Пока нет недель в этом месяце</div>';
@@ -338,28 +382,31 @@ function setGoal() {
   render();
 }
 
-document.getElementById('addWeek').onclick = addWeek;
-document.getElementById('setGoal').onclick = setGoal;
-document.getElementById('prevMonth').onclick = () => {
-  currentMonth.setMonth(currentMonth.getMonth() - 1);
-  render();
-};
-document.getElementById('nextMonth').onclick = () => {
-  currentMonth.setMonth(currentMonth.getMonth() + 1);
-  render();
-};
+function initApp() {
+  document.getElementById('addWeek').onclick = addWeek;
+  document.getElementById('setGoal').onclick = setGoal;
+  document.getElementById('prevMonth').onclick = () => {
+    currentMonth.setMonth(currentMonth.getMonth() - 1);
+    render();
+  };
+  document.getElementById('nextMonth').onclick = () => {
+    currentMonth.setMonth(currentMonth.getMonth() + 1);
+    render();
+  };
 
-// Set default date to last Monday
-(function setDefaultDate() {
-  const d = new Date();
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  d.setDate(diff);
-  document.getElementById('weekDate').value = d.toISOString().slice(0, 10);
-})();
+  (function setDefaultDate() {
+    const d = new Date();
+    const day = d.getDay();
+    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+    d.setDate(diff);
+    document.getElementById('weekDate').value = d.toISOString().slice(0, 10);
+  })();
 
-load();
-render();
+  load();
+  render();
+}
+
+checkAuth();
 </script>
 </body>
 </html>
